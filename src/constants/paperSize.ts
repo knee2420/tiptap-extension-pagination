@@ -6,7 +6,7 @@
 
 import { APaperSize, BPaperSize, CPaperSize, USPaperSize, PaperDimensions, PaperSize } from "../types/paper";
 
-export const DEFAULT_PAPER_SIZE: PaperSize = "A4";
+export const DEFAULT_PAPER_SIZE: PaperSize = "Munpia";
 
 const aPaperSizes: Record<APaperSize, PaperDimensions> = {
     A0: { width: 841, height: 1189 },
@@ -65,6 +65,7 @@ const cPaperSizes: Record<CPaperSize, PaperDimensions> = {
 };
 
 export const usPaperSizes: Record<USPaperSize, PaperDimensions> = {
+    Munpia: { width: 130, height: 150 },
     Letter: { width: 216, height: 279 },
     Legal: { width: 216, height: 356 },
     Tabloid: { width: 279, height: 432 },

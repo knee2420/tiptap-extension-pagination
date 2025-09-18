@@ -17,6 +17,7 @@ export type * from "./types/pageRegions";
 export type * from "./types/pagination";
 export type * from "./types/paper";
 export type * from "./types/paragraph";
+export type { LayoutOptions, LayoutMode } from "./types/layout";
 
 // === Constants ===
 export { DEFAULT_PAPER_SIZE, paperSizes, paperDimensions } from "./constants/paperSize";

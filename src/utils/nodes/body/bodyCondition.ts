@@ -120,7 +120,7 @@ export const isPosAtEndOfDocumentBody = (doc: PMNode, $pos: ResolvedPos | number
  * @returns {boolean} True if the position is at the start of the document, false otherwise.
  */
 export const isPosMatchingStartOfBodyCondition = (doc: PMNode, $pos: ResolvedPos | number, checkExactStart: boolean): boolean => {
-    // Resolve position if given as a number
+
     if (typeof $pos === "number") {
         return isPosMatchingStartOfBodyCondition(doc, doc.resolve($pos), checkExactStart);
     }

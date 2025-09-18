@@ -42,7 +42,7 @@ export const BodyNode = Node.create({
             const { editor, node, getPos } = props;
             const pos = getPos();
 
-            const { node: pageNode } = getPageNodeAndPosition(editor.state.doc, pos);
+            const { node: pageNode } = getPageNodeAndPosition(editor.state.doc, pos ?? 0);
             if (!pageNode) {
                 throw new Error(`Page node not found from body node at position ${pos}`);
             }
@@ -62,7 +62,7 @@ export const BodyNode = Node.create({
 
             dom.style.overflow = "hidden";
             dom.style.position = "relative";
-
+            
             const contentDOM = document.createElement(baseElement);
             dom.appendChild(contentDOM);
 

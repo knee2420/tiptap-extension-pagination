@@ -25,6 +25,7 @@ const PaginationPlugin = ({ editor, options }: PaginationPluginProps) => {
 
             return {
                 update(view: EditorView, prevState: EditorState) {
+
                     if (isPaginating) return;
 
                     const { state } = view;

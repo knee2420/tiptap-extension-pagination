@@ -58,7 +58,7 @@ export type YMarginConfig = {
     [key in YPageSide]: number;
 };
 
-export type CommonMarginName = "normal" | "narrow" | "moderate" | "wide";
+export type CommonMarginName = "munpia" | "normal" | "narrow" | "moderate" | "wide";
 
 // ====== Page Borders ======
 

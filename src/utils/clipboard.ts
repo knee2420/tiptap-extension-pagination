@@ -18,23 +18,47 @@ const constructChildOnlyClipboardSerialiser = (schema: Schema, isNode: (node: PM
     const clipboardSerialiser = Object.create(DOMSerializer.fromSchema(schema));
 
     // Override serializeFragment
-    clipboardSerialiser.serializeFragment = (fragment: Fragment, options = {}, target = document.createDocumentFragment()) => {
+    // clipboardSerialiser.serializeFragment = (fragment: Fragment, options = {}, target = document.createDocumentFragment()) => {
+    //     const serializer = DOMSerializer.fromSchema(schema);
+
+    //     fragment.forEach((node) => {
+    //         if (isNode(node)) {
+    //             // Serialize only the children of the page node
+    //             serializer.serializeFragment(node.content, options, target);
+    //         } else {
+    //             // Serialize non-page nodes directly
+    //             serializer.serializeNode(node, options);
+    //         }
+    //     });
+
+    //     return target;
+    // };
+    clipboardSerialiser.serializeFragment = (
+        fragment: Fragment,
+        options: any = {},
+        target?: DocumentFragment | null
+    ) => {
         const serializer = DOMSerializer.fromSchema(schema);
+        // ✅ null/undefined 모두 방어
+        const out: DocumentFragment = target ?? document.createDocumentFragment();
 
         fragment.forEach((node) => {
             if (isNode(node)) {
-                // Serialize only the children of the page node
-                serializer.serializeFragment(node.content, options, target);
+            // 자식만 직렬화해서 out에 계속 append
+                clipboardSerialiser.serializeFragment(node.content, options, out);
             } else {
-                // Serialize non-page nodes directly
-                serializer.serializeNode(node, options);
+            // ✅ 기존 코드에선 리턴값을 버렸음 → 반드시 out에 붙여야 함
+                const dom = serializer.serializeNode(node, options);
+                // PM 구현체가 반환하는 건 Node이므로 appendChild로 명시
+                out.appendChild(dom);
             }
         });
 
-        return target;
+        return out;
     };
 
     return clipboardSerialiser;
+
 };
 
 /**

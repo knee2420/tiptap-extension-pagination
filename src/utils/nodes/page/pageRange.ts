@@ -14,17 +14,16 @@ import { EditorState } from "@tiptap/pm/state";
  * @param node - The node to get the page number for.
  * @returns {Nullable<number>} The page number of the node or null if the node is not a page node.
  */
+
+import { collectPageNodes } from "./page";
+
 const getNumPagesInDoc = (doc: PMNode): number => {
-    return doc.childCount;
+  // 문서 최상위 중 'page' 노드만 카운트
+  return collectPageNodes(doc).length;
 };
 
-/**
- * Get the last page number in the document (0-indexed).
- * @param doc - The current document.
- * @returns {number} The last page number in the document (0-indexed).
- */
 export const getLastPageNum = (doc: PMNode): number => {
-    return getNumPagesInDoc(doc) - 1;
+  return getNumPagesInDoc(doc) - 1;
 };
 
 /**

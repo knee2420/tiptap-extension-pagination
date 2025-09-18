@@ -8,31 +8,19 @@ import { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
 import { NodePos } from "../../../types/node";
 import { Nullable } from "../../../types/record";
-import { collectPageNodes, doesDocHavePageNodes, isPageNode } from "./page";
+import { collectPageNodes, doesDocHavePageNodes } from "./page";
 import { getPageNodeAndPosition } from "./pagePosition";
 import { handleOutOfRangePageNum, isPageNumInRange } from "./pageRange";
 
-/**
- * Get the page node by page number.
- *
- * @param doc - The current document.
- * @param pageNum - The page number to find the page node for (0-indexed).
- * @returns {Nullable<PMNode>} The page node of the specified page or null
- * if the page could not be found.
- */
 export const getPageNodeByPageNum = (doc: PMNode, pageNum: number): Nullable<PMNode> => {
-    if (!isPageNumInRange(doc, pageNum)) {
-        console.warn("Page number:", pageNum, "is out of range for the document");
-        return null;
-    }
+  if (!isPageNumInRange(doc, pageNum)) {
+    console.warn("Page number:", pageNum, "is out of range for the document");
+    return null;
+  }
 
-    const pageNode = doc.child(pageNum);
-    if (!isPageNode(pageNode)) {
-        console.error("Unexpected! Doc child num:", pageNum, "is not a page node!");
-        return null;
-    }
-
-    return pageNode;
+  const pages = collectPageNodes(doc);
+  const item = pages[pageNum];
+  return item?.node ?? null;
 };
 
 /**

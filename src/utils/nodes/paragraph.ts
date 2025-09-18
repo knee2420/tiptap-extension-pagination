@@ -626,6 +626,7 @@ export const isPosAtFirstLineOfParagraph = (
     return { isAtFirstLine, lineNumber, ...otherLineInfo };
 };
 
+
 /**
  * Checks if the position is at the last line of the paragraph.
  *
@@ -638,3 +639,4 @@ export const isPosAtLastLineOfParagraph = (view: EditorView, $pos: ResolvedPos |
     const isAtLastLine = lineNumber + 1 === lineCount;
     return { isAtLastLine, lineCount, lineNumber, ...otherLineInfo };
 };
+

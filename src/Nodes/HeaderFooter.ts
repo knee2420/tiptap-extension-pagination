@@ -46,7 +46,7 @@ export const HeaderFooterNode = Node.create({
             const { editor, node, getPos } = props;
             const pos = getPos();
 
-            const { node: pageNode } = getPageNodeAndPosition(editor.state.doc, pos);
+            const { node: pageNode } = getPageNodeAndPosition(editor.state.doc, pos ?? 0);
             const pageRegionType = getHeaderFooterNodeType(node);
             if (!pageNode) {
                 throw new Error(`Page node not found from ${pageRegionType ?? HEADER_FOOTER_NODE_NAME} node at position ${pos}`);

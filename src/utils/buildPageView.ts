@@ -84,11 +84,11 @@ const collectContentNodes = (doc: PMNode): NodePosArray => {
                     // Don't collect header/footer nodes
                 } else if (isBodyNode(pageRegionNode)) {
                     pageRegionNode.forEach((child, childOffset) => {
-                        // First child of body node (e.g. paragraph) has an offset of 1 more
-                        // than the body node itself.
-                        const trueChildOffset = childOffset + 1;
 
-                        contentNodes.push({ node: child, pos: pageOffset + truePageRegionOffset + trueChildOffset });
+                        const trueChildOffset = childOffset + 1;
+                        contentNodes.push({ 
+                            node: child, 
+                            pos: pageOffset + truePageRegionOffset + trueChildOffset});
                     });
                 } else {
                     contentNodes.push({ node: pageRegionNode, pos: pageOffset + truePageRegionOffset });
@@ -291,36 +291,32 @@ const limitMappedCursorPositions = (oldToNewPosMap: CursorMap, docSize: number):
     });
 };
 
-/**
- * Map the cursor position from the old document to the new document.
- *
- * @param contentNodes - The content nodes and their positions.
- * @param oldCursorPos - The old cursor position.
- * @param oldToNewPosMap - The mapping from old positions to new positions.
- * @param newDocContentSize - The size of the new document. Serves as maximum limit for cursor position.
- * @returns {number} The new cursor position.
- */
-const mapCursorPosition = (contentNodes: NodePosArray, oldCursorPos: number, oldToNewPosMap: CursorMap, newDocContentSize: number) => {
-    let newCursorPos: Nullable<number> = null;
-    for (let i = 0; i < contentNodes.length; i++) {
-        const { node, pos: oldNodePos } = contentNodes[i];
-        const nodeSize = node.nodeSize;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const mapCursorPosition = (
+  contentNodes: NodePosArray,
+  oldCursorPos: number,
+  oldToNewPosMap: CursorMap,
+  newDocContentSize: number
+) => {
+  let newCursorPos: Nullable<number> = null;
 
-        if (inRange(oldCursorPos, oldNodePos, oldNodePos + nodeSize)) {
-            const offsetInNode = oldCursorPos - oldNodePos;
-            const newNodePos = oldToNewPosMap.get(oldNodePos);
-            if (newNodePos === undefined) {
-                console.error("Unable to determine new node position from cursor map!");
-                newCursorPos = 0;
-            } else {
-                newCursorPos = Math.min(newNodePos + offsetInNode, newDocContentSize - 1);
-            }
+  for (let i = 0; i < contentNodes.length; i++) {
+    const { node, pos: oldNodePos } = contentNodes[i];
+    const nodeSize = node.nodeSize;
 
-            break;
-        }
+    if (inRange(oldCursorPos, oldNodePos, oldNodePos + nodeSize)) {
+      const rawOffset = oldCursorPos - oldNodePos;
+      // 문단 노드 내부 유효 범위: [1, nodeSize - 1]
+      const safeOffset = clamp(rawOffset, 1, Math.max(1, nodeSize - 1));
+      const newNodePos = oldToNewPosMap.get(oldNodePos) ?? 1;
+
+      // 새 문서에서도 전체 범위로 클램프
+      newCursorPos = clamp(newNodePos + safeOffset, 1, Math.max(1, newDocContentSize - 1));
+      break;
     }
+  }
 
-    return newCursorPos;
+  return newCursorPos;
 };
 
 /**
@@ -351,24 +347,23 @@ const isNodeAfterAvailable = ($pos: ResolvedPos): boolean => {
  * @param tr - The current transaction.
  * @returns {void}
  */
-const paginationUpdateCursorPosition = (tr: Transaction, newCursorPos: Nullable<number>): void => {
-    if (newCursorPos !== null) {
-        const $pos = tr.doc.resolve(newCursorPos);
-        let selection;
+const paginationUpdateCursorPosition = (tr: Transaction, newCursorPos: number | null): void => {
+  if (newCursorPos != null) {
+    const $pos = tr.doc.resolve(newCursorPos);
+    let selection;
 
-        if ($pos.parent.isTextblock || isNodeBeforeAvailable($pos) || isNodeAfterAvailable($pos)) {
-            selection = moveToThisTextBlock(tr, $pos);
-        } else {
-            selection = moveToNearestValidCursorPosition($pos);
-        }
-
-        if (selection) {
-            setSelection(tr, selection);
-        } else {
-            // Fallback to a safe selection at the end of the document
-            setSelectionAtEndOfDocument(tr);
-        }
+    if ($pos.parent.isTextblock || isNodeBeforeAvailable($pos) || isNodeAfterAvailable($pos)) {
+      selection = moveToThisTextBlock(tr, $pos); // <-- selection 유틸 사용
     } else {
-        setSelectionAtEndOfDocument(tr);
+      selection = moveToNearestValidCursorPosition($pos); // <-- selection 유틸 사용
     }
+
+    if (selection) {
+      setSelection(tr, selection); // <-- selection 유틸 사용
+    } else {
+      setSelectionAtEndOfDocument(tr); // <-- selection 유틸 사용
+    }
+  } else {
+    setSelectionAtEndOfDocument(tr);
+  }
 };

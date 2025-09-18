@@ -1,9 +1,3 @@
-/**
- * @file /src/PaginationExtension.ts
- * @name Pagination
- * @description Custom pagination extension for the Tiptap editor.
- */
-
 import { Extension } from "@tiptap/core";
 import { DEFAULT_PAPER_SIZE } from "./constants/paperSize";
 import { DEFAULT_PAPER_COLOUR } from "./constants/paperColours";
@@ -17,8 +11,10 @@ import { BODY_NODE_ATTR_KEYS } from "./constants/body";
 import { PaperOrientation, PaperSize } from "./types/paper";
 import { PageAmendmentOptions } from "./types/pageAmendment";
 import { BorderConfig, MultiSide, MarginConfig } from "./types/page";
-import KeymapPlugin from "./Plugins/Keymap";
+// import KeymapPlugin from "./Plugins/Keymap";
+import KeymapPlugin, { BodyOnlySelectionClampPlugin } from "./Plugins/Keymap";
 import PaginationPlugin from "./Plugins/Pagination";
+import { ClipboardSanitizerPlugin } from "./Plugins/ClipboardSanitizer";
 import { isPageNode } from "./utils/nodes/page/page";
 import { getPageNodePosByPageNum } from "./utils/nodes/page/pageNumber";
 import { isValidPaperSize, pageNodeHasPageSize, setPageNodePosPaperSize, setPagePaperSize } from "./utils/nodes/page/attributes/paperSize";
@@ -28,441 +24,351 @@ import { setPageNodePosPaperOrientation } from "./utils/nodes/page/attributes/pa
 import { isMarginValid, isValidPageMargins, setBodyNodePosPageMargins, updateBodyMargin } from "./utils/nodes/body/attributes/pageMargins";
 import { isBorderValid, isValidPageBorders, setPageNodePosPageBorders, updatePageBorder } from "./utils/nodes/page/attributes/pageBorders";
 import { setDocumentSideConfig, setDocumentSideValue, setPageSideConfig, setPageSideValue } from "./utils/setSideConfig";
+import { LayoutOptions } from "./types/layout";
+import { EditorView } from "@tiptap/pm/view";
+import { buildPageView } from "./utils/buildPageView";
+import { applyGridLayout, applyVerticalLayout } from "./utils/layout";
+// import { constructChildOnlyClipboardPlugin } from "./utils/clipboard";
+// import { isBodyNode } from "./utils/nodes/body/body";
+// import { isHeaderFooterNode } from "./utils/nodes/headerFooter/headerFooter";
 
 export interface PaginationOptions {
-    /**
-     * The default paper size for the document. Note this is only the default
-     * so you can have settings in your editor which change the paper size.
-     * This is only the setting for new documents.
-     *
-     * @default "A4"
-     * @example "A3"
-     */
-    defaultPaperSize: PaperSize;
+  defaultPaperSize: PaperSize;
+  defaultPaperColour: string;
+  useDeviceThemeForPaperColour: boolean;
+  defaultPaperOrientation: PaperOrientation;
+  defaultMarginConfig: MarginConfig;
+  defaultPageBorders: BorderConfig;
+  pageAmendmentOptions: PageAmendmentOptions;
 
-    /**
-     * The default paper colour for the document. Note this is only the default
-     * so you can have settings in your editor which change the paper colour.
-     * This is only the setting for new documents.
-     *
-     * @default "#fff"
-     * @example "#f0f0f0"
-     */
-    defaultPaperColour: string;
-
-    /**
-     * Whether to use the device theme to set the paper colour.
-     * If enabled, the default paper colour will be ignored.
-     *
-     * @default false
-     * @example true | false
-     */
-    useDeviceThemeForPaperColour: boolean;
-
-    /**
-     * The default paper orientation for the document. Note this is only the default
-     * so you can have settings in your editor which change the paper orientation.
-     * This is only the setting for new documents.
-     *
-     * @default "portrait"
-     * @example "portrait" | "landscape"
-     */
-    defaultPaperOrientation: PaperOrientation;
-
-    /**
-     * The default margin configuration for the document. Note this is only the default
-     * so you can have settings in your editor which change the margin configuration.
-     * This is only the setting for new documents.
-     *
-     * @default { top: 25.4, right: 25.4, bottom: 25.4, left: 25.4 }
-     * @example { top: 10, right: 10, bottom: 10, left: 10 }
-     */
-    defaultMarginConfig: MarginConfig;
-
-    /**
-     * The default border configuration for the document. This controls the thickness
-     * of the borders on the page. Note this is only the default so you can have
-     * settings in your editor which change the border configuration. This is only
-     * the setting for new documents.
-     *
-     * @default { top: 1, right: 1, bottom: 1, left: 1 }
-     * @example { top: 2, right: 2, bottom: 2, left: 2 }
-     */
-    defaultPageBorders: BorderConfig;
-
-    /**
-     * Options for page amendments (header and footer).
-     *
-     * @see {@link PageAmendmentOptions}
-     * @example { enableHeader: true, enableFooter: false }
-     */
-    pageAmendmentOptions: PageAmendmentOptions;
+  layout?: LayoutOptions;
 }
 
+const DEFAULT_LAYOUT_OPTIONS: Required<LayoutOptions> = {
+  mode: "vertical",
+  columns: 2,
+  gapPx: 12, // 12px
+  align: "center",
+};
+
 declare module "@tiptap/core" {
-    interface Commands<ReturnType> {
-        page: {
-            /**
-             * Set the paper size.
-             *
-             * @param paperSize The paper size
-             * @example editor.commands.setDocumentPaperSize("A4")
-             */
-            setDocumentPaperSize: (paperSize: PaperSize) => ReturnType;
-
-            /**
-             * Set the default paper size.
-             *
-             * @example editor.commands.setDocumentDefaultPaperSize()
-             */
-            setDocumentDefaultPaperSize: () => ReturnType;
-
-            /**
-             * Set the paper size for a specific page.
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param paperSize The paper size
-             * @example editor.commands.setPagePaperSize(0, "A4")
-             */
-            setPagePaperSize: (pageNum: number, paperSize: PaperSize) => ReturnType;
-
-            /**
-             * Checks the paper sizes are set for each page in the document.
-             * Sets the default paper size if not set.
-             *
-             * @example editor.commands.checkPaperSizes()
-             */
-            checkPaperSizes: () => ReturnType;
-
-            /**
-             * Set the paper colour for the document.
-             *
-             * @param paperColour The paper colour
-             * @example editor.commands.setDocumentPaperColour("#fff")
-             */
-            setDocumentPaperColour: (paperColour: string) => ReturnType;
-
-            /**
-             * Set the default paper colour.
-             *
-             * @example editor.commands.setDocumentDefaultPaperColour()
-             */
-            setDocumentDefaultPaperColour: () => ReturnType;
-
-            /**
-             * Set the paper colour for a specific page.
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param paperColour The paper colour
-             * @example editor.commands.setPagePaperColour(0, "#fff")
-             */
-            setPagePaperColour: (pageNum: number, paperColour: string) => ReturnType;
-
-            /**
-             * Set the paper orientation for the document
-             *
-             * @param paperOrientation The paper orientation
-             * @example editor.commands.setDocumentPaperOrientation("portrait") | editor.commands.setDocumentPaperOrientation("landscape")
-             */
-            setDocumentPaperOrientation: (paperOrientation: PaperOrientation) => ReturnType;
-
-            /**
-             * Set the default paper orientation for all pages in the document.
-             *
-             * @example editor.commands.setDocumentDefaultPaperOrientation()
-             */
-            setDocumentDefaultPaperOrientation: () => ReturnType;
-
-            /**
-             * Set the paper orientation for a specific page
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param paperOrientation The paper orientation
-             * @example editor.commands.setPagePaperOrientation(0, "portrait") | editor.commands.setPagePaperOrientation(0, "landscape")
-             */
-            setPagePaperOrientation: (pageNum: number, paperOrientation: PaperOrientation) => ReturnType;
-
-            /**
-             * Set the page margins for the document.
-             *
-             * @param pageMargins The page margins (top, right, bottom, left)
-             * @example editor.commands.setDocumentPageMargins({ top: 10, right: 15, bottom: 10, left: 15 })
-             */
-            setDocumentPageMargins: (pageMargins: MarginConfig) => ReturnType;
-
-            /**
-             * Set the default page margins.
-             *
-             * @example editor.commands.setDocumentDefaultPageMargins()
-             */
-            setDocumentDefaultPageMargins: () => ReturnType;
-
-            /**
-             * Set the page margins for a specific page.
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param pageMargins The page margins
-             * @example editor.commands.setPagePageMargins(0, { top: 10, right: 15, bottom: 10, left: 15 })
-             */
-            setPagePageMargins: (pageNum: number, pageMargins: MarginConfig) => ReturnType;
-
-            /**
-             * Set a margin for the document on a specific side.
-             *
-             * @param margin The margin to set (top, right, bottom, left, x, y, all)
-             * @param value The value to set the margin to
-             * @example editor.commands.setDocumentPageMargin("top", 10)
-             */
-            setDocumentPageMargin: (margin: MultiSide, value: number) => ReturnType;
-
-            /**
-             * Set a margin for a specific page on a specific side.
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param margin The margin to set (top, right, bottom, left, x, y, all)
-             * @param value The value to set the margin to
-             * @example editor.commands.setPagePageMargin(0, "top", 10)
-             */
-            setPagePageMargin: (pageNum: number, margin: MultiSide, value: number) => ReturnType;
-
-            /**
-             * Set the page borders for the document.
-             *
-             * @param pageBorders The page borders (top, right, bottom, left)
-             * @example editor.commands.setDocumentPageBorders({ top: 2, right: 2, bottom: 2, left: 2 })
-             */
-            setDocumentPageBorders: (pageBorders: BorderConfig) => ReturnType;
-
-            /**
-             * Set the default page borders.
-             *
-             * @example editor.commands.setDocumentDefaultPageBorders()
-             */
-            setDocumentDefaultPageBorders: () => ReturnType;
-
-            /**
-             * Set the page borders for a specific page.
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param pageBorders The page borders
-             * @example editor.commands.setPageBorders(0, { top: 2, right: 2, bottom: 2, left: 2 })
-             */
-            setPageBorders: (pageNum: number, pageBorders: BorderConfig) => ReturnType;
-
-            /**
-             * Set a border for the document on a specific side.
-             *
-             * @param border The border to set (top, right, bottom, left, all)
-             * @param value The value to set the border to
-             */
-            setDocumentPageBorder: (border: MultiSide, value: number) => ReturnType;
-
-            /**
-             * Set a border for a specific page on a specific side.
-             *
-             * @param pageNum The page number (0-indexed)
-             * @param border The border to set (top, right, bottom, left, all)
-             * @param value The value to set the border to
-             */
-            setPagePageBorder: (pageNum: number, border: MultiSide, value: number) => ReturnType;
-        };
-    }
+  interface Commands<ReturnType> {
+    page: {
+      setDocumentPaperSize: (paperSize: PaperSize) => ReturnType;
+      setDocumentDefaultPaperSize: () => ReturnType;
+      setPagePaperSize: (pageNum: number, paperSize: PaperSize) => ReturnType;
+      checkPaperSizes: () => ReturnType;
+      setDocumentPaperColour: (paperColour: string) => ReturnType;
+      setDocumentDefaultPaperColour: () => ReturnType;
+      setPagePaperColour: (pageNum: number, paperColour: string) => ReturnType;
+      setDocumentPaperOrientation: (paperOrientation: PaperOrientation) => ReturnType;
+      setDocumentDefaultPaperOrientation: () => ReturnType;
+      setPagePaperOrientation: (pageNum: number, paperOrientation: PaperOrientation) => ReturnType;
+      setDocumentPageMargins: (pageMargins: MarginConfig) => ReturnType;
+      setDocumentDefaultPageMargins: () => ReturnType;
+      setPagePageMargins: (pageNum: number, pageMargins: MarginConfig) => ReturnType;
+      setDocumentPageMargin: (margin: MultiSide, value: number) => ReturnType;
+      setPagePageMargin: (pageNum: number, margin: MultiSide, value: number) => ReturnType;
+      setDocumentPageBorders: (pageBorders: BorderConfig) => ReturnType;
+      setDocumentDefaultPageBorders: () => ReturnType;
+      setPageBorders: (pageNum: number, pageBorders: BorderConfig) => ReturnType;
+      setDocumentPageBorder: (border: MultiSide, value: number) => ReturnType;
+      setPagePageBorder: (pageNum: number, border: MultiSide, value: number) => ReturnType;
+      rebuildPagination: () => ReturnType;
+    };
+  }
 }
 
 const PaginationExtension = Extension.create<PaginationOptions>({
-    name: PAGINATION_EXTENSION_NAME,
+  name: PAGINATION_EXTENSION_NAME,
 
-    addOptions() {
-        return {
-            defaultPaperSize: DEFAULT_PAPER_SIZE,
-            defaultPaperColour: DEFAULT_PAPER_COLOUR,
-            useDeviceThemeForPaperColour: false,
-            defaultPaperOrientation: DEFAULT_PAPER_ORIENTATION,
-            defaultMarginConfig: DEFAULT_PAGE_MARGIN_CONFIG,
-            defaultPageBorders: DEFAULT_PAGE_BORDER_CONFIG,
-            pageAmendmentOptions: DEFAULT_PAGE_AMENDMENT_CONFIG,
-        };
-    },
+  addOptions() {
+    return {
+      defaultPaperSize: DEFAULT_PAPER_SIZE,
+      defaultPaperColour: DEFAULT_PAPER_COLOUR,
+      useDeviceThemeForPaperColour: false,
+      defaultPaperOrientation: DEFAULT_PAPER_ORIENTATION,
+      defaultMarginConfig: DEFAULT_PAGE_MARGIN_CONFIG,
+      defaultPageBorders: DEFAULT_PAGE_BORDER_CONFIG,
+      pageAmendmentOptions: DEFAULT_PAGE_AMENDMENT_CONFIG,
 
-    onCreate() {
-        this.editor.commands.checkPaperSizes();
-    },
+      layout: DEFAULT_LAYOUT_OPTIONS,
 
-    addProseMirrorPlugins() {
-        const { editor, options } = this;
-        return [KeymapPlugin, PaginationPlugin({ editor, options })];
-    },
+    };
+  },
 
-    addCommands() {
-        return {
-            setDocumentPaperSize:
-                (paperSize: PaperSize) =>
-                ({ tr, dispatch }) => {
-                    if (!dispatch) return false;
+  onCreate() {
+    this.editor.commands.checkPaperSizes();
 
-                    if (!isValidPaperSize(paperSize)) {
-                        console.warn(`Invalid paper size: ${paperSize}`);
-                        return false;
-                    }
+    const root = this.editor.view?.dom as HTMLElement | undefined;
+    const layout = { ...DEFAULT_LAYOUT_OPTIONS, ...(this.options.layout ?? {}) };
+    if (root) {
+        if (layout.mode === "grid") applyGridLayout(root, layout);
+        else applyVerticalLayout(root);
+    }
+  },
 
-                    setPageNodesAttribute(tr, PAGE_NODE_ATTR_KEYS.paperSize, paperSize);
+  addProseMirrorPlugins() {
+    const { editor, options } = this;
+    // const plugins = [KeymapPlugin, PaginationPlugin({ editor, options })];
 
-                    dispatch(tr);
-                    return true;
-                },
+    // // ✅ 단일, 통합 클립보드 플러그인 (마지막에 추가되어야 함)
+    // const isWrapperNode = (node: any) =>
+    //   isPageNode(node) || isBodyNode(node) || isHeaderFooterNode(node);
 
-            setDocumentDefaultPaperSize:
-                () =>
-                ({ commands }) =>
-                    commands.setDocumentPaperSize(this.options.defaultPaperSize),
+    // plugins.push(
+    //   constructChildOnlyClipboardPlugin(
+    //     "paginationClipboardPlugin", // 고유 키
+    //     this.editor.schema,
+    //     isWrapperNode
+    //   )
+    // );
 
-            setPagePaperSize:
-                (pageNum: number, paperSize: PaperSize) =>
-                ({ tr, dispatch }) => {
-                    const { doc } = tr;
+    const plugins = [
+      KeymapPlugin,
+      BodyOnlySelectionClampPlugin,
+      ClipboardSanitizerPlugin,
+      PaginationPlugin({ editor, options }),
+    ];
 
-                    const pageNodePos = getPageNodePosByPageNum(doc, pageNum);
-                    if (!pageNodePos) {
-                        return false;
-                    }
+    return plugins;
+  },
 
-                    const { pos: pagePos, node: pageNode } = pageNodePos;
+  addCommands() {
+    return {
+      // ── 기존 커맨드들 그대로 ─────────────────────────────────────────────
+      setDocumentPaperSize:
+        (paperSize: PaperSize) =>
+        ({ tr, dispatch }) => {
+          if (!dispatch) return false;
 
-                    return setPageNodePosPaperSize(tr, dispatch, pagePos, pageNode, paperSize);
-                },
+          if (!isValidPaperSize(paperSize)) {
+            console.warn(`Invalid paper size: ${paperSize}`);
+            return false;
+          }
 
-            checkPaperSizes:
-                () =>
-                ({ tr, dispatch }) => {
-                    const { doc } = tr;
-                    const paperSizeUpdates: boolean[] = [];
-                    doc.forEach((node, pos) => {
-                        if (isPageNode(node)) {
-                            if (!pageNodeHasPageSize(node)) {
-                                paperSizeUpdates.push(setPagePaperSize(tr, dispatch, pos, this.options.defaultPaperSize));
-                            }
-                        }
-                    });
+          setPageNodesAttribute(tr, PAGE_NODE_ATTR_KEYS.paperSize, paperSize);
 
-                    // If any page sizes were updated
-                    return paperSizeUpdates.some((update) => update);
-                },
+          dispatch(tr);
+          return true;
+        },
 
-            setDocumentPaperColour:
-                (paperColour: string) =>
-                ({ tr, dispatch }) => {
-                    if (!dispatch) return false;
+      setDocumentDefaultPaperSize:
+        () =>
+        ({ commands }) =>
+          commands.setDocumentPaperSize(this.options.defaultPaperSize),
 
-                    setPageNodesAttribute(tr, PAGE_NODE_ATTR_KEYS.paperColour, paperColour);
+      setPagePaperSize:
+        (pageNum: number, paperSize: PaperSize) =>
+        ({ tr, dispatch }) => {
+          const { doc } = tr;
 
-                    dispatch(tr);
-                    return true;
-                },
+          const pageNodePos = getPageNodePosByPageNum(doc, pageNum);
+          if (!pageNodePos) {
+            return false;
+          }
 
-            setDocumentDefaultPaperColour:
-                () =>
-                ({ editor, commands }) => {
-                    const defaultPaperColour = getDefaultPaperColour(editor);
-                    return commands.setDocumentPaperColour(defaultPaperColour);
-                },
+          const { pos: pagePos, node: pageNode } = pageNodePos;
 
-            setPagePaperColour:
-                (pageNum: number, paperColour: string) =>
-                ({ tr, dispatch }) => {
-                    const { doc } = tr;
+          return setPageNodePosPaperSize(tr, dispatch, pagePos, pageNode, paperSize);
+        },
 
-                    const pageNodePos = getPageNodePosByPageNum(doc, pageNum);
-                    if (!pageNodePos) {
-                        return false;
-                    }
+      checkPaperSizes:
+        () =>
+        ({ tr, dispatch }) => {
+          const { doc } = tr;
+          const paperSizeUpdates: boolean[] = [];
+          doc.forEach((node, pos) => {
+            if (isPageNode(node)) {
+              if (!pageNodeHasPageSize(node)) {
+                paperSizeUpdates.push(setPagePaperSize(tr, dispatch, pos, this.options.defaultPaperSize));
+              }
+            }
+          });
 
-                    const { pos: pagePos, node: pageNode } = pageNodePos;
+          return paperSizeUpdates.some((update) => update);
+        },
 
-                    return setPageNodePosPaperColour(tr, dispatch, pagePos, pageNode, paperColour);
-                },
+      setDocumentPaperColour:
+        (paperColour: string) =>
+        ({ tr, dispatch }) => {
+          if (!dispatch) return false;
 
-            setDocumentPaperOrientation:
-                (paperOrientation: PaperOrientation) =>
-                ({ tr, dispatch }) => {
-                    if (!dispatch) return false;
+          setPageNodesAttribute(tr, PAGE_NODE_ATTR_KEYS.paperColour, paperColour);
 
-                    setPageNodesAttribute(tr, PAGE_NODE_ATTR_KEYS.paperOrientation, paperOrientation);
+          dispatch(tr);
+          return true;
+        },
 
-                    dispatch(tr);
-                    return true;
-                },
+      setDocumentDefaultPaperColour:
+        () =>
+        ({ editor, commands }) => {
+          const defaultPaperColour = getDefaultPaperColour(editor);
+          return commands.setDocumentPaperColour(defaultPaperColour);
+        },
 
-            setDocumentDefaultPaperOrientation:
-                () =>
-                ({ commands }) =>
-                    commands.setDocumentPaperOrientation(this.options.defaultPaperOrientation),
+      setPagePaperColour:
+        (pageNum: number, paperColour: string) =>
+        ({ tr, dispatch }) => {
+          const { doc } = tr;
 
-            setPagePaperOrientation:
-                (pageNum: number, paperOrientation: PaperOrientation) =>
-                ({ tr, dispatch }) => {
-                    const { doc } = tr;
+          const pageNodePos = getPageNodePosByPageNum(doc, pageNum);
+          if (!pageNodePos) {
+            return false;
+          }
 
-                    const pageNodePos = getPageNodePosByPageNum(doc, pageNum);
-                    if (!pageNodePos) {
-                        return false;
-                    }
+          const { pos: pagePos, node: pageNode } = pageNodePos;
 
-                    const { pos: pagePos, node: pageNode } = pageNodePos;
+          return setPageNodePosPaperColour(tr, dispatch, pagePos, pageNode, paperColour);
+        },
 
-                    return setPageNodePosPaperOrientation(tr, dispatch, pagePos, pageNode, paperOrientation);
-                },
+      setDocumentPaperOrientation:
+        (paperOrientation: PaperOrientation) =>
+        ({ tr, dispatch }) => {
+          if (!dispatch) return false;
 
-            setDocumentPageMargins: setDocumentSideConfig(BODY_NODE_ATTR_KEYS.pageMargins, isValidPageMargins, setBodyNodesAttribute),
+          setPageNodesAttribute(tr, PAGE_NODE_ATTR_KEYS.paperOrientation, paperOrientation);
 
-            setDocumentDefaultPageMargins:
-                () =>
-                ({ commands }) =>
-                    commands.setDocumentPageMargins(this.options.defaultMarginConfig),
+          dispatch(tr);
+          return true;
+        },
 
-            setPagePageMargins: setPageSideConfig(getPageNodePosByPageNum, setBodyNodePosPageMargins),
+      setDocumentDefaultPaperOrientation:
+        () =>
+        ({ commands }) =>
+          commands.setDocumentPaperOrientation(this.options.defaultPaperOrientation),
 
-            setDocumentPageMargin:
-                (margin: MultiSide, value: number) =>
-                ({ tr, dispatch, commands }) =>
-                    setDocumentSideValue(commands.setDocumentPageMargins, isMarginValid, updateBodyMargin)(margin, value)({
-                        tr,
-                        dispatch,
-                    }),
+      setPagePaperOrientation:
+        (pageNum: number, paperOrientation: PaperOrientation) =>
+        ({ tr, dispatch }) => {
+          const { doc } = tr;
 
-            setPagePageMargin:
-                (pageNum: number, margin: MultiSide, value: number) =>
-                ({ tr, dispatch, commands }) =>
-                    setPageSideValue(commands.setPagePageMargins, isMarginValid, updateBodyMargin)(pageNum, margin, value)({
-                        tr,
-                        dispatch,
-                    }),
+          const pageNodePos = getPageNodePosByPageNum(doc, pageNum);
+          if (!pageNodePos) {
+            return false;
+          }
 
-            setDocumentPageBorders: setDocumentSideConfig(PAGE_NODE_ATTR_KEYS.pageBorders, isValidPageBorders, setPageNodesAttribute),
+          const { pos: pagePos, node: pageNode } = pageNodePos;
 
-            setDocumentDefaultPageBorders:
-                () =>
-                ({ commands }) =>
-                    commands.setDocumentPageBorders(this.options.defaultPageBorders),
+          return setPageNodePosPaperOrientation(tr, dispatch, pagePos, pageNode, paperOrientation);
+        },
 
-            setPageBorders: setPageSideConfig(getPageNodePosByPageNum, setPageNodePosPageBorders),
+      setDocumentPageMargins: setDocumentSideConfig(BODY_NODE_ATTR_KEYS.pageMargins, isValidPageMargins, setBodyNodesAttribute),
 
-            setDocumentPageBorder:
-                (border: MultiSide, value: number) =>
-                ({ tr, dispatch, commands }) =>
-                    setDocumentSideValue(commands.setDocumentPageBorders, isBorderValid, updatePageBorder)(border, value)({
-                        tr,
-                        dispatch,
-                    }),
+      setDocumentDefaultPageMargins:
+        () =>
+        ({ commands }) =>
+          commands.setDocumentPageMargins(this.options.defaultMarginConfig),
 
-            setPagePageBorder:
-                (pageNum: number, border: MultiSide, value: number) =>
-                ({ tr, dispatch, commands }) =>
-                    setPageSideValue(commands.setPageBorders, isBorderValid, updatePageBorder)(pageNum, border, value)({
-                        tr,
-                        dispatch,
-                    }),
-        };
-    },
+      setPagePageMargins: setPageSideConfig(getPageNodePosByPageNum, setBodyNodePosPageMargins),
+
+      setDocumentPageMargin:
+        (margin: MultiSide, value: number) =>
+        ({ tr, dispatch, commands }) =>
+          setDocumentSideValue(commands.setDocumentPageMargins, isMarginValid, updateBodyMargin)(margin, value)({
+            tr,
+            dispatch,
+          }),
+
+      setPagePageMargin:
+        (pageNum: number, margin: MultiSide, value: number) =>
+        ({ tr, dispatch, commands }) =>
+          setPageSideValue(commands.setPagePageMargins, isMarginValid, updateBodyMargin)(pageNum, margin, value)({
+            tr,
+            dispatch,
+          }),
+
+      setDocumentPageBorders: setDocumentSideConfig(PAGE_NODE_ATTR_KEYS.pageBorders, isValidPageBorders, setPageNodesAttribute),
+
+      setDocumentDefaultPageBorders:
+        () =>
+        ({ commands }) =>
+          commands.setDocumentPageBorders(this.options.defaultPageBorders),
+
+      setPageBorders: setPageSideConfig(getPageNodePosByPageNum, setPageNodePosPageBorders),
+
+      setDocumentPageBorder:
+        (border: MultiSide, value: number) =>
+        ({ tr, dispatch, commands }) =>
+          setDocumentSideValue(commands.setDocumentPageBorders, isBorderValid, updatePageBorder)(border, value)({
+            tr,
+            dispatch,
+          }),
+
+      setPagePageBorder:
+        (pageNum: number, border: MultiSide, value: number) =>
+        ({ tr, dispatch, commands }) =>
+          setPageSideValue(commands.setPageBorders, isBorderValid, updatePageBorder)(pageNum, border, value)({
+            tr,
+            dispatch,
+          }),
+
+        setLayoutVertical: () => ({ editor }) => {
+            const root = editor.view?.dom as HTMLElement | undefined;
+            if (!root) return false;
+            applyVerticalLayout(root);
+            return true;
+        },
+        setLayoutGrid:
+            (opts?: Partial<LayoutOptions>) =>
+            ({ editor }) => {
+            const root = editor.view?.dom as HTMLElement | undefined;
+            if (!root) return false;
+            applyGridLayout(root, { ...(this.options.layout ?? {}), ...(opts ?? {}) });
+            return true;
+            },
+        setLayoutGridColumns:
+            (columns: number) =>
+            ({ editor }) => {
+            const root = editor.view?.dom as HTMLElement | undefined;
+            if (!root) return false;
+            applyGridLayout(root, { ...(this.options.layout ?? {}), columns });
+            return true;
+            },
+        setLayoutGap:
+            (gapPx: number) =>
+            ({ editor }) => {
+            const root = editor.view?.dom as HTMLElement | undefined;
+            if (!root) return false;
+            applyGridLayout(root, { ...(this.options.layout ?? {}), gapPx });
+            return true;
+            },
+        setLayoutAlign:
+            (align: "start" | "center" | "end") =>
+            ({ editor }) => {
+            const root = editor.view?.dom as HTMLElement | undefined;
+            if (!root) return false;
+            applyGridLayout(root, { ...(this.options.layout ?? {}), align });
+            return true;
+            },
+        rebuildPagination:
+            () =>
+            ({ editor }) => {
+              const view = editor.view as EditorView | undefined;
+              if (!view) return false;
+              // 현재 this.options (configure로 들어온 옵션) 기준으로 동기 리빌드
+              buildPageView(editor, view, this.options);
+              return true;
+            },
+    };
+  },
 });
 
 export default PaginationExtension;
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    layout: {
+      /** 세로 1열 모드 */
+      setLayoutVertical: () => ReturnType;
+      /** 그리드 모드 + 옵션 일부 덮어쓰기 */
+      setLayoutGrid: (opts?: Partial<LayoutOptions>) => ReturnType;
+      /** 그리드 열 개수만 변경 */
+      setLayoutGridColumns: (columns: number) => ReturnType;
+      /** gap(px)만 변경 */
+      setLayoutGap: (gapPx: number) => ReturnType;
+      /** 정렬(start|center|end)만 변경 */
+      setLayoutAlign: (align: "start" | "center" | "end") => ReturnType;
+    };
+  }
+}
